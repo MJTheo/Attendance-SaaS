@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 AttendanceStatus = Literal["present", "late", "early_leave", "absent", "missed_clockout"]
 
@@ -10,12 +10,12 @@ class CorrectionFields(BaseModel):
     clock_in: datetime | None = None
     clock_out: datetime | None = None
     status: AttendanceStatus | None = None
-    notes: str | None = None
+    notes: str | None = Field(default=None, max_length=1000)
 
 
 class CorrectionRequest(BaseModel):
     attendance_record_id: str
-    reason: str
+    reason: str = Field(max_length=1000)
     new_value: CorrectionFields
 
     @model_validator(mode="after")

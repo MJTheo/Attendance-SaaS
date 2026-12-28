@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 LeaveType = Literal["sick", "annual"]
 
@@ -10,7 +10,7 @@ class LeaveRequestCreate(BaseModel):
     leave_type: LeaveType
     start_date: date
     end_date: date
-    reason: str
+    reason: str = Field(max_length=1000)
 
     @model_validator(mode="after")
     def validate_range(self) -> "LeaveRequestCreate":

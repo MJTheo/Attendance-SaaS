@@ -243,3 +243,18 @@ def test_a_person_late_and_leaving_early_counts_as_late_in_the_report():
     ]
     report = _summarize(records, datetime(2026, 11, 2, tzinfo=timezone.utc), datetime(2026, 11, 9, tzinfo=timezone.utc))
     assert report["users"][0]["late_rate"] == 0.5
+
+
+# ---------- free-text limits ----------
+
+def test_free_text_fields_have_a_length_limit():
+    from pydantic import ValidationError
+
+    from app.schemas.corrections import CorrectionRequest
+    from app.schemas.leave import LeaveRequestCreate
+
+    with pytest.raises(ValidationError):
+        CorrectionRequest(attendance_record_id="r1", reason="x" * 1001, new_value={"status": "late"})
+    with pytest.raises(ValidationError):
+        LeaveRequestCreate(leave_type="sick", start_date="2026-11-02", end_date="2026-11-02", reason="x" * 1001)
+    CorrectionRequest(attendance_record_id="r1", reason="x" * 1000, new_value={"status": "late"})

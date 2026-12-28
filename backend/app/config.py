@@ -6,7 +6,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     # Reserved for future direct-Postgres needs (e.g. migration tooling); the
     # app itself talks to Supabase over its REST/PostgREST API, not this URL.
-    database_url: str
+    # Optional so deployments without it still start; an existing .env that
+    # sets it is still accepted.
+    database_url: str | None = None
 
     supabase_url: str
     supabase_secret_key: str

@@ -1,18 +1,18 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.schemas.shifts import Shift
 from app.schemas.user import Role
 
 
 class SignupRequest(BaseModel):
-    org_name: str
-    admin_name: str
-    access_code: str
+    org_name: str = Field(max_length=100)
+    admin_name: str = Field(max_length=100)
+    access_code: str = Field(max_length=16)
 
 
 class InviteRequest(BaseModel):
-    email: str
-    name: str
+    email: str = Field(max_length=254)
+    name: str = Field(max_length=100)
 
 
 class UserProfile(BaseModel):
