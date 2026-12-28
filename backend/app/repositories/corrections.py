@@ -65,7 +65,8 @@ class CorrectionsRepository:
         rows = response.data
         return rows[0] if rows else None
 
-    def mark_resolved(self, correction_id: str, approved_by: str, new_status: str) -> dict:
+    def mark_resolved(self, correction_id: str, approved_by: str, new_status: str) -> dict | None:
+        """None if the correction was no longer pending (someone resolved it first)."""
         response = (
             self._client.table("corrections")
             .update(
@@ -76,6 +77,7 @@ class CorrectionsRepository:
                 }
             )
             .eq("id", correction_id)
+            .eq("status", "pending")
             .execute()
         )
-        return response.data[0]
+        return response.data[0] if response.data else None

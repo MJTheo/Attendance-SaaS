@@ -9,3 +9,8 @@ def count_members_by_role(users: list[dict]) -> dict[str, int]:
         if user["role"] in counts:
             counts[user["role"]] += 1
     return counts
+
+
+def admin_level_count(users: list[dict]) -> int:
+    counts = count_members_by_role(users)
+    return counts["admin"] + counts["super_admin"]

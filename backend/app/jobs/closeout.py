@@ -1,3 +1,4 @@
+import logging
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -9,6 +10,8 @@ from app.repositories.organizations import mask_to_days
 from app.repositories.shifts import ShiftsRepository
 from app.services.analytics_service import local_day_bounds
 from app.services.shifts_service import resolve_shift
+
+logger = logging.getLogger(__name__)
 
 
 def close_out_previous_day(service_client: Client) -> None:
@@ -60,9 +63,13 @@ def close_out_previous_day(service_client: Client) -> None:
     """
     orgs = service_client.table("organizations").select("id, timezone, working_days").execute().data
     for org in orgs:
-        tz = ZoneInfo(org["timezone"])
-        target_day = (datetime.now(tz) - timedelta(days=1)).date()
-        _close_out_org_day(service_client, org["id"], target_day, tz, mask_to_days(org["working_days"]))
+        # One broken org (say, a bad timezone value) must not skip the rest.
+        try:
+            tz = ZoneInfo(org["timezone"])
+            target_day = (datetime.now(tz) - timedelta(days=1)).date()
+            _close_out_org_day(service_client, org["id"], target_day, tz, mask_to_days(org["working_days"]))
+        except Exception:
+            logger.exception("closeout failed for org %s", org["id"])
 
 
 def _close_out_org_day(service_client: Client, org_id: str, day: date, tz: ZoneInfo, working_days: list[int]) -> None:
@@ -71,19 +78,21 @@ def _close_out_org_day(service_client: Client, org_id: str, day: date, tz: ZoneI
 
     org_records = attendance.list_for_org_range(day_start.isoformat(), day_end.isoformat(), org_id=org_id)
 
-    for record in org_records:
-        # status not in (missed_clockout, absent): skip records already
-        # flagged, and skip any (historical) auto-absent records — those
-        # also carry clock_out = null by design and aren't an abandoned
-        # open shift.
-        if record["clock_out"] is None and record["status"] not in ("missed_clockout", "absent"):
-            # clock_out is set to the day boundary (not left null) so the
-            # record stops reading as "currently open" and no longer blocks
-            # the staff member from clocking in again — it's a placeholder
-            # the correction is expected to replace with the real time.
-            attendance.apply_correction(
-                record["id"], {"status": "missed_clockout", "clock_out": day_end.isoformat()}
-            )
+    # Every shift still open from before this day's end, not just this day's:
+    # if the job missed a night (server down, redeploy), those records would
+    # otherwise stay open for good and block the person from clocking in.
+    # (Historical auto-absent rows also have no clock_out; the repository
+    # query leaves them out.)
+    for record in attendance.list_open_before(org_id, day_end.isoformat()):
+        # clock_out is set to the end of the record's own local day (not left
+        # null) so the record stops reading as "currently open" and no longer
+        # blocks the staff member from clocking in again — it's a placeholder
+        # the correction is expected to replace with the real time.
+        opened_on = datetime.fromisoformat(record["clock_in"]).astimezone(tz).date()
+        _, opened_day_end = local_day_bounds(opened_on, tz)
+        attendance.apply_correction(
+            record["id"], {"status": "missed_clockout", "clock_out": opened_day_end.isoformat()}
+        )
 
     if day.weekday() in working_days:
         _record_absences(service_client, attendance, org_id, day, tz, day_end, org_records)

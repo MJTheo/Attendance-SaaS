@@ -1,5 +1,7 @@
 from supabase import Client
 
+from app.repositories.paging import fetch_all
+
 
 class AttendanceRepository:
     def __init__(self, client: Client):
@@ -83,14 +85,14 @@ class AttendanceRepository:
         # RLS ("admins can view all attendance records in their org") scopes
         # this to the caller's org automatically — no explicit org_id filter
         # needed as long as this is called with the user-scoped client.
-        response = (
-            self._client.table("attendance_records")
+        rows = fetch_all(
+            lambda: self._client.table("attendance_records")
             .select("*, users(name)")
             .order("clock_in", desc=True)
-            .limit(limit)
-            .execute()
+            .order("id"),
+            limit,
         )
-        return self._flatten_user_name(response.data)
+        return self._flatten_user_name(rows)
 
     def list_for_org_range(self, start: str, end: str, limit: int = 5000, org_id: str | None = None) -> list[dict]:
         """clock_in in [start, end) — end is exclusive, pass a day boundary.
@@ -101,16 +103,33 @@ class AttendanceRepository:
         org_id is only needed when called with the service-role client (RLS
         isn't there to scope it) — e.g. the daily closeout job, which iterates
         every org. User-scoped call sites can omit it."""
-        query = (
-            self._client.table("attendance_records")
-            .select("*, users(name)")
-            .gte("clock_in", start)
-            .lt("clock_in", end)
+        def build():
+            query = (
+                self._client.table("attendance_records")
+                .select("*, users(name)")
+                .gte("clock_in", start)
+                .lt("clock_in", end)
+            )
+            if org_id is not None:
+                query = query.eq("org_id", org_id)
+            return query.order("clock_in", desc=True).order("id")
+
+        return self._flatten_user_name(fetch_all(build, limit))
+
+    def list_open_before(self, org_id: str, before: str) -> list[dict]:
+        """Shifts still open (no clock_out) that started before `before`, for
+        the closeout job. Not limited to one day: a night the job missed must
+        not leave its open records open forever. Absent rows have no clock_out
+        by design, so they are excluded; missed_clockout rows always have one."""
+        return fetch_all(
+            lambda: self._client.table("attendance_records")
+            .select("*")
+            .eq("org_id", org_id)
+            .is_("clock_out", "null")
+            .neq("status", "absent")
+            .lt("clock_in", before)
+            .order("id")
         )
-        if org_id is not None:
-            query = query.eq("org_id", org_id)
-        response = query.order("clock_in", desc=True).limit(limit).execute()
-        return self._flatten_user_name(response.data)
 
     def list_for_user_range(self, user_id: str, start: str, end: str) -> list[dict]:
         response = (

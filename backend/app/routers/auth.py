@@ -13,6 +13,7 @@ from app.services.auth_service import (
     InvalidAccessCodeError,
     MissingEmailClaimError,
     OrgAlreadyProvisionedError,
+    TooManyAttemptsError,
 )
 from app.services.shifts_service import resolve_shift
 
@@ -37,6 +38,10 @@ def signup(payload: SignupRequest, current_user: CurrentUser = Depends(decode_cu
         )
     except InvalidAccessCodeError as exc:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Invalid access code") from exc
+    except TooManyAttemptsError as exc:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS, "Too many wrong access codes recently — try again later"
+        ) from exc
     except MissingEmailClaimError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Token has no email claim") from exc
     except OrgAlreadyProvisionedError as exc:

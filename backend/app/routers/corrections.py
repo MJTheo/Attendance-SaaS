@@ -9,6 +9,8 @@ from app.services.corrections_service import (
     CorrectionAlreadyResolvedError,
     CorrectionNotFoundError,
     CorrectionsService,
+    InvalidCorrectionError,
+    SelfApprovalError,
 )
 
 router = APIRouter(prefix="/corrections", tags=["corrections"])
@@ -29,6 +31,8 @@ def request_correction(
         )
     except AttendanceRecordNotFoundError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Attendance record not found") from exc
+    except InvalidCorrectionError as exc:
+        raise HTTPException(422, "The clock-out has to be after the clock-in") from exc
 
 
 @router.get("", response_model=list[Correction])
@@ -54,6 +58,8 @@ def approve_correction(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Correction not found") from exc
     except CorrectionAlreadyResolvedError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, "Correction already resolved") from exc
+    except SelfApprovalError as exc:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Another admin has to review your own request") from exc
 
 
 @router.patch("/{correction_id}/reject", response_model=Correction)
@@ -70,3 +76,5 @@ def reject_correction(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Correction not found") from exc
     except CorrectionAlreadyResolvedError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, "Correction already resolved") from exc
+    except SelfApprovalError as exc:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Another admin has to review your own request") from exc

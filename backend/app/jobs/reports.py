@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 from supabase import Client
 
+from app.repositories.paging import fetch_all
 from app.repositories.reports import ReportsRepository
 
 
@@ -32,7 +33,9 @@ def _summarize(records: list[dict], period_start: datetime, period_end: datetime
 
     users = list(per_user.values())
     for entry in users:
-        entry["late_rate"] = round(entry["late"] / entry["total"], 3) if entry["total"] else 0.0
+        # late_early_leave was late too — same rule as the analytics charts.
+        late = entry["late"] + entry.get("late_early_leave", 0)
+        entry["late_rate"] = round(late / entry["total"], 3) if entry["total"] else 0.0
 
     return {
         "period_start": period_start.isoformat(),
@@ -54,14 +57,14 @@ def generate_weekly_reports(service_client: Client) -> None:
     orgs = service_client.table("organizations").select("id").execute().data
     for org in orgs:
         org_id = org["id"]
-        records = (
-            service_client.table("attendance_records")
+        records = fetch_all(
+            lambda: service_client.table("attendance_records")
             .select("*, users(name)")
             .eq("org_id", org_id)
             .gte("clock_in", period_start.isoformat())
             .lt("clock_in", period_end.isoformat())
-            .execute()
-            .data
+            .order("clock_in")
+            .order("id")
         )
         payload = _summarize(records, period_start, period_end)
         reports.create(org_id, "weekly_summary", payload)

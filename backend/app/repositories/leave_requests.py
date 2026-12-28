@@ -60,7 +60,8 @@ class LeaveRequestsRepository:
         rows = response.data
         return rows[0] if rows else None
 
-    def mark_resolved(self, leave_id: str, approved_by: str, new_status: str) -> dict:
+    def mark_resolved(self, leave_id: str, approved_by: str, new_status: str) -> dict | None:
+        """None if the request was no longer pending (someone resolved it first)."""
         response = (
             self._client.table("leave_requests")
             .update(
@@ -71,9 +72,10 @@ class LeaveRequestsRepository:
                 }
             )
             .eq("id", leave_id)
+            .eq("status", "pending")
             .execute()
         )
-        return response.data[0]
+        return response.data[0] if response.data else None
 
     def list_approved_in_range(self, start: str, end: str, org_id: str | None = None) -> list[dict]:
         # Overlap test: a leave spans [start_date, end_date] and overlaps the

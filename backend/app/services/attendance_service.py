@@ -1,6 +1,8 @@
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
+from postgrest.exceptions import APIError
+
 from app.repositories.attendance import AttendanceRepository
 from app.services.analytics_service import local_day_bounds
 
@@ -71,7 +73,14 @@ class AttendanceService:
             raise AlreadyClockedTodayError()
 
         status = clock_in_status(now.astimezone(tz), shift, working_days or [])
-        return self._write.create_clock_in(org_id, user_id, now.isoformat(), status)
+        try:
+            return self._write.create_clock_in(org_id, user_id, now.isoformat(), status)
+        except APIError as exc:
+            # Two taps at once both pass the checks above; the database's
+            # one-open-record-per-person unique index lets only one insert in.
+            if exc.code == "23505":
+                raise AlreadyClockedInError() from exc
+            raise
 
     def clock_out(self, user_id: str, notes: str | None, tz: ZoneInfo | None = None, shift: dict | None = None,
                   working_days: list[int] | None = None) -> dict:

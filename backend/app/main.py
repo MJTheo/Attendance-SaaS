@@ -23,12 +23,18 @@ async def lifespan(app: FastAPI):
         crontab_trigger(settings.report_schedule_cron),
         id="weekly_reports",
         replace_existing=True,
+        # APScheduler's default grace is 1 second: a restart at fire time would
+        # skip the run. An hour late is still worth running; coalesce runs it once.
+        misfire_grace_time=3600,
+        coalesce=True,
     )
     scheduler.add_job(
         lambda: close_out_previous_day(get_service_role_client()),
         crontab_trigger(settings.daily_closeout_cron),
         id="daily_closeout",
         replace_existing=True,
+        misfire_grace_time=3600,
+        coalesce=True,
     )
     scheduler.start()
     yield
